@@ -8,9 +8,26 @@ const iconPath = '/icone-dourado.png';
 
 const Header: React.FC = () => {
   const { isAuthenticated } = useAuth();
+  const [clientLoggedIn, setClientLoggedIn] = React.useState(false);
   const [showNotif, setShowNotif] = React.useState(false);
   const [notifLoading, setNotifLoading] = React.useState(false);
   const [notifItems, setNotifItems] = React.useState<Array<any>>([]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/client-auth', { credentials: 'same-origin' });
+        const data = await res.json().catch(() => null);
+        if (!cancelled) setClientLoggedIn(Boolean(data?.authenticated));
+      } catch {
+        if (!cancelled) setClientLoggedIn(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadNotifications = async () => {
     setNotifLoading(true);
@@ -32,8 +49,8 @@ const Header: React.FC = () => {
   return (
     <header className="bg-surface-raised/90 backdrop-blur-sm sticky top-0 z-50 border-b border-line shadow-sm">
       <div className="container mx-auto flex items-center justify-between p-4">
-        <div className="flex items-center gap-3">
-          <Link to="/" title="Início" className="inline-block">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link to="/" title="Início" className="inline-block shrink-0">
             <img 
               src={iconPath} 
               alt="Studio Riquelme" 
@@ -44,7 +61,7 @@ const Header: React.FC = () => {
               }}
             />
           </Link>
-          <h1 className="text-base md:text-lg font-bold tracking-wider leading-tight">
+          <h1 className="min-w-0 text-sm sm:text-base md:text-lg font-bold tracking-wider leading-tight">
             <span className="text-white">Agendamento Online</span>
             <br />
             <span className="gold-text">Studio Riquelme</span>
@@ -64,12 +81,12 @@ const Header: React.FC = () => {
             </button>
           ) : (
             <Link
-              to="/login-cliente"
-              className="inline-flex items-center gap-2 text-white hover:text-gold transition-colors"
+              to={clientLoggedIn ? '/meus-agendamentos' : '/login-cliente'}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-gold px-3 py-2 text-sm font-bold shadow-md hover:brightness-110"
               title="Acessar meus agendamentos"
             >
-              <UserIcon className="w-6 h-6" />
-              <span className="hidden sm:inline font-medium">Minha conta</span>
+              <UserIcon className="w-4 h-4" />
+              <span>Minha conta</span>
             </Link>
           )}
         </div>

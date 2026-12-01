@@ -1,3 +1,5 @@
+import { storedPhoneFromDigits } from '../../lib/phone.js';
+
 // Validação de entrada no servidor.
 // Mantido em _lib/ para não contar como Serverless Function no Vercel Hobby.
 //
@@ -52,14 +54,11 @@ export function validatePersonName(value: unknown, field = 'Nome'): string {
 	return name;
 }
 
-/** Telefone brasileiro, só dígitos: DDD + número, com ou sem o 55. */
+/** Telefone do agendamento. Brasil: DDD + número. Outros países: com DDI. */
 export function validatePhoneDigits(value: unknown): string {
-	const digits = asString(value).replace(/\D/g, '');
-	const local = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
-	if (!/^[1-9]\d(\d{8}|9\d{8})$/.test(local)) {
-		throw new ValidationError('Informe um telefone válido com DDD.');
-	}
-	return digits;
+	const stored = storedPhoneFromDigits(asString(value));
+	if (!stored) throw new ValidationError('Informe um telefone válido.');
+	return stored;
 }
 
 /** E-mail opcional. Devolve `undefined` quando vazio. */

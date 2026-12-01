@@ -3,6 +3,8 @@ import { Service, ServicePriceSelection } from '../../types';
 import DateTimePicker from '../DateTimePicker';
 import { PlusCircleIcon } from '../icons';
 import { applyPriceSelection, serviceRequiresHairSize } from '../../lib/priceVariations';
+import PhoneField from '../PhoneField';
+import { splitStoredPhone, storedPhone, type PhoneCountry } from '../../lib/phone';
 
 type ClientRow = {
   id: string;
@@ -64,6 +66,7 @@ const AdminCreateBookingView: React.FC = () => {
 
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>('BR');
   const [clientEmail, setClientEmail] = useState('');
   const [clientNotes, setClientNotes] = useState('');
   const [clientSearch, setClientSearch] = useState('');
@@ -208,8 +211,10 @@ const AdminCreateBookingView: React.FC = () => {
   }, [professionalId, filteredServices, serviceId]);
 
   const selectClient = (c: ClientRow) => {
+    const presented = splitStoredPhone(c.phone || '');
     setClientName(c.name || '');
-    setClientPhone(c.phone || '');
+    setPhoneCountry(presented.country);
+    setClientPhone(presented.display);
     setClientEmail(c.email || '');
     setClientSearch('');
     setClientResults([]);
@@ -258,13 +263,14 @@ const AdminCreateBookingView: React.FC = () => {
 
   const canGoDatetime =
     clientName.trim().length >= 2 &&
-    clientPhone.replace(/\D/g, '').length >= 8 &&
+    Boolean(storedPhone(clientPhone, phoneCountry)) &&
     selectedLines.length > 0;
 
   const resetForm = () => {
     setStep('details');
     setClientName('');
     setClientPhone('');
+    setPhoneCountry('BR');
     setClientEmail('');
     setClientNotes('');
     setClientSearch('');
@@ -281,7 +287,12 @@ const AdminCreateBookingView: React.FC = () => {
     setSubmitting(true);
     setError(null);
     try {
-      const phoneDigits = clientPhone.replace(/\D/g, '');
+      const phoneDigits = storedPhone(clientPhone, phoneCountry);
+      if (!phoneDigits) {
+        setError('Informe um telefone válido para o país selecionado.');
+        setSubmitting(false);
+        return;
+      }
       const body: Record<string, unknown> = {
         date: todayYmdLocal(date),
         time,
@@ -450,13 +461,13 @@ const AdminCreateBookingView: React.FC = () => {
               required
             />
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <label className="block text-sm text-zinc-300 mb-1">Telefone / WhatsApp *</label>
-            <input
+            <PhoneField
+              country={phoneCountry}
+              onCountryChange={setPhoneCountry}
               value={clientPhone}
-              onChange={(e) => setClientPhone(e.target.value)}
-              placeholder="(00) 00000-0000"
-              className="w-full bg-surface-overlay border border-line rounded-lg px-3 py-2 text-white"
+              onChange={setClientPhone}
               required
             />
           </div>

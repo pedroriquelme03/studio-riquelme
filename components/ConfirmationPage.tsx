@@ -2,7 +2,8 @@
 import React, { useState } from 'react';
 import { Booking } from '../types';
 import { CalendarIcon, ClockIcon, DollarSignIcon, CheckCircleIcon, UserIcon } from './icons';
-import { getSupabaseClient } from '@/src/lib/supabaseClient';
+import PhoneField from './PhoneField';
+import { splitStoredPhone, storedPhone, type PhoneCountry } from '../lib/phone';
 
 interface ConfirmationPageProps {
   booking: Booking;
@@ -24,9 +25,11 @@ const ConfirmationPage: React.FC<ConfirmationPageProps> = ({ booking, onNewBooki
       ? items.reduce((t, i) => t + i.service.price, 0)
       : services.reduce((total, s) => total + s.price, 0);
 
+  const initialPhone = splitStoredPhone(client.phone || '');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [email, setEmail] = useState(client.email || '');
-  const [phone, setPhone] = useState(client.phone || '');
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>(initialPhone.country);
+  const [phone, setPhone] = useState(initialPhone.display);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [created, setCreated] = useState(false);
@@ -37,9 +40,9 @@ const ConfirmationPage: React.FC<ConfirmationPageProps> = ({ booking, onNewBooki
     setFeedback(null);
     setIsSubmitting(true);
     try {
-      const digits = (phone || '').replace(/\D/g, '');
+      const digits = storedPhone(phone, phoneCountry, { mobileOnly: true });
       if (!digits) {
-        setFeedback('Informe um WhatsApp válido.');
+        setFeedback('Informe um celular válido para o país selecionado.');
         return;
       }
       const mail = (email || '').trim().toLowerCase();
@@ -189,20 +192,19 @@ const ConfirmationPage: React.FC<ConfirmationPageProps> = ({ booking, onNewBooki
         </button>
       </div>
 
-      <button
-        onClick={onNewBooking}
-        className="mt-8 bg-gold hover:bg-gold text-white font-bold py-3 px-6 rounded-lg transition-colors duration-300 shadow-md"
-      >
-        Agendar outro horário
-      </button>
-
-      <div className="mt-3 text-center">
+      <div className="mt-8 flex flex-col gap-3">
         <a
           href="/login-cliente"
-          className="inline-flex items-center justify-center border border-line bg-surface-raised hover:bg-surface-overlay text-white font-semibold py-3 px-6 rounded-lg transition-colors"
+          className="inline-flex items-center justify-center bg-gold font-bold py-3 px-6 rounded-lg transition-colors duration-300 shadow-md"
         >
           Acessar minha conta
         </a>
+        <button
+          onClick={onNewBooking}
+          className="inline-flex items-center justify-center border border-line bg-surface-raised hover:bg-surface-overlay text-white font-semibold py-3 px-6 rounded-lg transition-colors"
+        >
+          Agendar outro horário
+        </button>
       </div>
 
       {/* Modal de criação de conta via WhatsApp */}
@@ -232,12 +234,11 @@ const ConfirmationPage: React.FC<ConfirmationPageProps> = ({ booking, onNewBooki
               </div>
               <div>
                 <label className="block text-sm font-medium text-zinc-200 mb-1">WhatsApp</label>
-                <input
-                  type="tel"
+                <PhoneField
+                  country={phoneCountry}
+                  onCountryChange={setPhoneCountry}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  className="w-full bg-surface-overlay border border-line rounded-lg p-3 text-white"
-                  placeholder="(99) 99999-9999"
+                  onChange={setPhone}
                   required
                 />
               </div>

@@ -1,41 +1,12 @@
 
 import React, { useState } from 'react';
 import { Client } from '../types';
+import PhoneField from './PhoneField';
+import { storedPhone, type PhoneCountry } from '../lib/phone';
 
 interface UserDetailsFormProps {
   onBack: () => void;
   onSubmit: (client: Client) => void | Promise<void>;
-}
-
-// Função para aplicar máscara de telefone (XX) XXXXX-XXXX
-const applyPhoneMask = (value: string): string => {
-  // Remove tudo que não é número
-  const numbers = value.replace(/\D/g, '');
-  
-  // Aplica a máscara conforme o tamanho
-  if (numbers.length <= 2) {
-    return numbers.length > 0 ? `(${numbers}` : numbers;
-  } else if (numbers.length <= 7) {
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2)}`;
-  } else if (numbers.length <= 11) {
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 7)}-${numbers.slice(7)}`;
-  } else {
-    // Limita a 11 dígitos
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 7)}-${numbers.slice(7, 11)}`;
-  }
-};
-
-// Função para remover máscara e obter apenas números
-const removePhoneMask = (value: string): string => {
-  return value.replace(/\D/g, '');
-};
-
-/** Celular BR para WhatsApp: DDD (2) + 9 + 8 dígitos = 11 no total. */
-function isValidBrazilianMobileWhatsAppDigits(digits: string): boolean {
-  if (digits.length !== 11) return false;
-  const ddd = digits.slice(0, 2);
-  if (!/^[1-9]\d$/.test(ddd)) return false;
-  return digits[2] === '9';
 }
 
 const UserDetailsForm: React.FC<UserDetailsFormProps> = ({ onBack, onSubmit }) => {
@@ -46,20 +17,14 @@ const UserDetailsForm: React.FC<UserDetailsFormProps> = ({ onBack, onSubmit }) =
     notes: '',
   });
   
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>('BR');
   const [errors, setErrors] = useState<Partial<Client>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     
-    // Aplicar máscara apenas no campo de telefone
-    if (name === 'phone') {
-      // Remove caracteres não numéricos e aplica máscara
-      const masked = applyPhoneMask(value);
-      setFormData(prev => ({ ...prev, [name]: masked }));
-    } else {
-      setFormData(prev => ({ ...prev, [name]: value }));
-    }
+    setFormData(prev => ({ ...prev, [name]: value }));
     
     // Limpar erro do campo quando o usuário começar a digitar
     if (errors[name as keyof Client]) {
@@ -71,30 +36,12 @@ const UserDetailsForm: React.FC<UserDetailsFormProps> = ({ onBack, onSubmit }) =
     }
   };
 
-  const handlePhoneKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Permitir backspace, delete, tab, escape, enter e setas
-    if ([8, 9, 27, 13, 46, 35, 36, 37, 38, 39, 40].indexOf(e.keyCode) !== -1 ||
-      // Permitir Ctrl+A, Ctrl+C, Ctrl+V, Ctrl+X
-      (e.keyCode === 65 && e.ctrlKey === true) ||
-      (e.keyCode === 67 && e.ctrlKey === true) ||
-      (e.keyCode === 86 && e.ctrlKey === true) ||
-      (e.keyCode === 88 && e.ctrlKey === true)) {
-      return;
-    }
-    // Garantir que é um número e não uma tecla especial
-    if ((e.shiftKey || (e.keyCode < 48 || e.keyCode > 57)) && (e.keyCode < 96 || e.keyCode > 105)) {
-      e.preventDefault();
-    }
-  };
-
   const validate = (): { isValid: boolean; errors: Partial<Client> } => {
     const newErrors: Partial<Client> = {};
     if (!formData.name.trim()) newErrors.name = "Nome é obrigatório";
-    
-    const phoneNumbers = removePhoneMask(formData.phone);
-    if (!isValidBrazilianMobileWhatsAppDigits(phoneNumbers)) {
-      newErrors.phone =
-        'Informe o celular completo com DDD e o 9: (XX) 9XXXX-XXXX';
+
+    if (!storedPhone(formData.phone, phoneCountry)) {
+      newErrors.phone = 'Informe um telefone válido para o país selecionado.';
     }
     
     setErrors(newErrors);
@@ -118,10 +65,10 @@ const UserDetailsForm: React.FC<UserDetailsFormProps> = ({ onBack, onSubmit }) =
       setIsSubmitting(true);
       try {
         // Remover máscara do telefone antes de enviar
-        const phoneWithoutMask = removePhoneMask(formData.phone);
+        const phoneStored = storedPhone(formData.phone, phoneCountry);
         const dataToSubmit = {
           ...formData,
-          phone: phoneWithoutMask,
+          phone: phoneStored || formData.phone,
           email: '', // Email não é mais usado, mas mantido para compatibilidade com API
         };
         const result = onSubmit(dataToSubmit);
@@ -164,16 +111,22 @@ const UserDetailsForm: React.FC<UserDetailsFormProps> = ({ onBack, onSubmit }) =
         </div>
         <div>
           <label htmlFor="phone" className="block text-sm font-medium text-zinc-200 mb-1">Telefone (WhatsApp)</label>
-          <input 
-            type="tel" 
-            id="phone" 
-            name="phone" 
-            value={formData.phone} 
-            onChange={handleChange}
-            onKeyDown={handlePhoneKeyDown}
-            placeholder="(45) 99155-5297"
-            maxLength={15}
-            className="w-full bg-surface-overlay border border-line rounded-lg p-3 text-white focus:ring-gold focus:border-gold" 
+          <PhoneField
+            id="phone"
+            country={phoneCountry}
+            onCountryChange={setPhoneCountry}
+            value={formData.phone}
+            onChange={(phone) => {
+              setFormData((prev) => ({ ...prev, phone }));
+              if (errors.phone) {
+                setErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.phone;
+                  return next;
+                });
+              }
+            }}
+            required
           />
           {errors.phone && <p className="text-red-600 text-sm mt-1">{errors.phone}</p>}
         </div>

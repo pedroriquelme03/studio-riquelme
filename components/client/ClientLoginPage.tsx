@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import PhoneField from '../PhoneField';
+import { storedPhone, type PhoneCountry } from '../../lib/phone';
 
 type Mode =
   | 'login'
@@ -20,20 +22,9 @@ function supportWhatsAppUrl() {
   return `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(SUPPORT_MESSAGE)}`;
 }
 
-function normalizePhone(phone: string) {
-  return (phone || '').replace(/\D/g, '');
-}
-
-function applyPhoneMask(value: string): string {
-  const numbers = value.replace(/\D/g, '');
-  if (numbers.length <= 2) {
-    return numbers.length > 0 ? `(${numbers}` : numbers;
-  } else if (numbers.length <= 7) {
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2)}`;
-  } else if (numbers.length <= 11) {
-    return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 7)}-${numbers.slice(7)}`;
-  }
-  return `(${numbers.slice(0, 2)}) ${numbers.slice(2, 7)}-${numbers.slice(7, 11)}`;
+function phoneForApi(value: string, country: PhoneCountry): string | null {
+  if (value.includes('@')) return null;
+  return storedPhone(value, country, { mobileOnly: true });
 }
 
 const MIN_PASSWORD = 8;
@@ -58,6 +49,7 @@ const ClientLoginPage: React.FC = () => {
   const [mode, setMode] = useState<Mode>(tokenFromUrl ? 'forgot_reset' : 'login');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>('BR');
   const [email, setEmail] = useState('');
   const [emailConfirm, setEmailConfirm] = useState('');
   const [identifier, setIdentifier] = useState('');
@@ -76,6 +68,30 @@ const ClientLoginPage: React.FC = () => {
   const [forgotEmailHint, setForgotEmailHint] = useState<string | null>(null);
 
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (tokenFromUrl) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/client-auth', { credentials: 'same-origin' });
+        const data = await res.json().catch(() => null);
+        if (cancelled || !data?.authenticated) return;
+        if (data.phone) {
+          try {
+            localStorage.setItem('client_phone', String(data.phone));
+          } catch {}
+        }
+        const redirect = searchParams.get('redirect');
+        navigate(redirect && redirect.startsWith('/') ? redirect : '/meus-agendamentos', { replace: true });
+      } catch {
+        // Sem sessão: permanece na tela de login.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [tokenFromUrl, navigate, searchParams]);
 
   const resetMessages = () => {
     setError(null);
@@ -144,7 +160,7 @@ const ClientLoginPage: React.FC = () => {
 
     try {
       if (mode === 'forgot_phone') {
-        const digits = normalizePhone(phone);
+        const digits = phoneForApi(phone, phoneCountry);
         if (!digits) {
           setError('Informe o WhatsApp usado no cadastro');
           return;
@@ -201,10 +217,14 @@ const ClientLoginPage: React.FC = () => {
       }
 
       if (mode === 'register') {
-        const digits = normalizePhone(phone);
+        const digits = phoneForApi(phone, phoneCountry);
         const mail = email.trim().toLowerCase();
         if (!name.trim()) {
           setError('Nome é obrigatório');
+          return;
+        }
+        if (!digits) {
+          setError('Informe um celular válido para o país selecionado.');
           return;
         }
         if (!mail) {
@@ -233,13 +253,18 @@ const ClientLoginPage: React.FC = () => {
         setError('Informe seu WhatsApp ou e-mail');
         return;
       }
+      const phoneId = /[a-zA-Z@]/.test(id) ? null : phoneForApi(id, phoneCountry);
+      if (!/[a-zA-Z@]/.test(id) && !phoneId) {
+        setError('Informe um celular válido para o país selecionado.');
+        return;
+      }
       const { res, data } = await postClientAuth({
         action: 'login_password',
-        identifier: id,
+        identifier: phoneId || id,
         password,
       });
       if (!res.ok || !data?.ok) throw new Error(data?.error || 'Não foi possível entrar');
-      enter(String(data.phone || normalizePhone(id)));
+      enter(String(data.phone || phoneId || ''));
     } catch (err: any) {
       setError(err?.message || 'Erro inesperado');
     } finally {
@@ -438,17 +463,13 @@ const ClientLoginPage: React.FC = () => {
           {mode === 'login' && (
             <div>
               <label className={labelClass}>WhatsApp ou e-mail</label>
-              <input
-                type="text"
+              <PhoneField
+                allowEmail
+                country={phoneCountry}
+                onCountryChange={setPhoneCountry}
                 value={identifier}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setIdentifier(v.includes('@') ? v : applyPhoneMask(v));
-                }}
-                className={inputClass}
-                placeholder="(99) 99999-9999 ou seu@email.com"
+                onChange={setIdentifier}
                 required
-                autoComplete="username"
               />
             </div>
           )}
@@ -456,14 +477,11 @@ const ClientLoginPage: React.FC = () => {
           {(mode === 'register' || mode === 'forgot_phone') && (
             <div>
               <label className={labelClass}>WhatsApp</label>
-              <input
-                type="tel"
-                inputMode="numeric"
+              <PhoneField
+                country={phoneCountry}
+                onCountryChange={setPhoneCountry}
                 value={phone}
-                onChange={(e) => setPhone(applyPhoneMask(e.target.value))}
-                maxLength={15}
-                className={inputClass}
-                placeholder="(99) 99999-9999"
+                onChange={setPhone}
                 required
               />
             </div>

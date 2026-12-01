@@ -1,6 +1,7 @@
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { requireAdmin } from './_lib/session.js';
 import { hardenErrors } from './_lib/http.js';
+import { storedPhoneFromDigits } from '../lib/phone.js';
 
 function getSupabaseServer() {
 	const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -128,11 +129,11 @@ export default async function handler(req: any, res: any) {
 			const raw = req.body ?? {};
 			const body = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch { return {}; } })() : raw;
 			const name = String(body?.name || '').trim();
-			const phone = normalizePhone(body?.phone);
+			const phone = storedPhoneFromDigits(normalizePhone(body?.phone)) || '';
 			const email = String(body?.email || '').trim() || null;
 			const notes = String(body?.notes || '').trim() || null;
 
-			if (!name || phone.length < 10) {
+			if (!name || !phone) {
 				return res.status(400).json({ ok: false, error: 'name e phone válidos são obrigatórios' });
 			}
 

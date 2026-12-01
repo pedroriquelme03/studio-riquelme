@@ -12,6 +12,7 @@
 // GET: devolve a sessão atual.
 
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { phoneLookupKeys, storedPhoneFromDigits } from '../lib/phone.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
 	CLIENT_COOKIE,
@@ -72,10 +73,9 @@ function normalizeEmail(email?: string): string {
 	return String(email || '').trim().toLowerCase();
 }
 
-/** Celular BR: DDD (2) + 9 + 8 dígitos. Aceita com ou sem DDI 55. */
-function isValidPhone(digits: string): boolean {
-	const local = digits.startsWith('55') && digits.length === 13 ? digits.slice(2) : digits;
-	return local.length === 11 && /^[1-9]\d$/.test(local.slice(0, 2)) && local[2] === '9';
+/** Celular válido no país informado pelos dígitos (Brasil com ou sem 55; demais com DDI). */
+function storedMobilePhone(digits: string): string | null {
+	return storedPhoneFromDigits(digits, { mobileOnly: true });
 }
 
 function isTempEmail(email: string): boolean {
@@ -220,12 +220,20 @@ async function findClientByEmail(supabase: any, email: string) {
 }
 
 async function findClientByPhone(supabase: any, phone: string) {
+	const keys = phoneLookupKeys(phone);
+	if (!keys.length) return null;
 	const { data } = await supabase
 		.from('clients')
 		.select('id, name, phone, email, password_hash')
-		.eq('phone', phone)
-		.maybeSingle();
-	return data?.id ? data : null;
+		.in('phone', keys);
+	const rows = (data || []) as Array<{
+		id: string;
+		name?: string;
+		phone?: string;
+		email?: string;
+		password_hash?: string;
+	}>;
+	return rows.find((row) => row.phone === phone) || rows[0] || null;
 }
 
 /** Resolve login por WhatsApp (só dígitos) ou e-mail. */
@@ -239,8 +247,8 @@ async function resolveLoginClient(supabase: any, identifierRaw: string) {
 		return findClientByEmail(supabase, email);
 	}
 
-	const phone = normalizePhone(identifier);
-	if (!isValidPhone(phone)) return null;
+	const phone = storedMobilePhone(normalizePhone(identifier));
+	if (!phone) return null;
 	return findClientByPhone(supabase, phone);
 }
 
@@ -344,7 +352,8 @@ export default async function handler(req: any, res: any) {
 			return res.status(500).json({ ok: false, error: 'Servidor sem SESSION_SECRET configurada' });
 		}
 
-		const phone = normalizePhone(body?.phone);
+		const phoneDigits = normalizePhone(body?.phone);
+		const phone = storedMobilePhone(phoneDigits) || phoneDigits;
 		const name = String(body?.name || '').trim();
 		const password = String(body?.password || '');
 		const supabase = getSupabaseServer();
@@ -353,19 +362,15 @@ export default async function handler(req: any, res: any) {
 		// ── Registro ───────────────────────────────────────────────────────
 		if (action === 'register') {
 			if (!name) return res.status(400).json({ ok: false, error: 'name é obrigatório' });
-			if (!isValidPhone(phone)) {
-				return res.status(400).json({ ok: false, error: 'Informe um celular válido com DDD e o 9' });
+			if (!storedMobilePhone(phoneDigits)) {
+				return res.status(400).json({ ok: false, error: 'Informe um celular válido para o país selecionado.' });
 			}
 			const email = validateRequiredEmail(body?.email);
 			validatePersonName(name);
 			validateNewPassword(password);
 			if (!(await enforceRateLimits(supabase, res, [[`register:ip:${ip}`, RATE_RULES.registerIp]]))) return;
 
-			const { data: existingByPhone } = await supabase
-				.from('clients')
-				.select('id, password_hash, email')
-				.eq('phone', phone)
-				.maybeSingle();
+			const existingByPhone = await findClientByPhone(supabase, phone);
 
 			if (existingByPhone?.password_hash) {
 				return res.status(409).json({
@@ -389,6 +394,7 @@ export default async function handler(req: any, res: any) {
 					.from('clients')
 					.update({
 						name,
+						phone,
 						email,
 						password_hash: hashPassword(password),
 						updated_at: new Date().toISOString(),
@@ -423,7 +429,7 @@ export default async function handler(req: any, res: any) {
 					email,
 					updated_at: new Date().toISOString(),
 				})
-				.eq('phone', phone)
+				.in('phone', phoneLookupKeys(phone))
 				.select('id');
 			if (!touched?.length) {
 				await supabase.from('registered_clients').insert({
@@ -539,8 +545,8 @@ export default async function handler(req: any, res: any) {
 
 		// ── Esqueci a senha: buscar conta pelo WhatsApp ─────────────────────
 		if (action === 'forgot_lookup') {
-			if (!isValidPhone(phone)) {
-				return res.status(400).json({ ok: false, error: 'Informe o WhatsApp cadastrado com DDD e o 9' });
+			if (!storedMobilePhone(phoneDigits)) {
+				return res.status(400).json({ ok: false, error: 'Informe o WhatsApp cadastrado, com o país certo.' });
 			}
 			const allowed = await enforceRateLimits(supabase, res, [
 				[`otp-request:ip:${ip}`, RATE_RULES.otpRequestIp],
@@ -557,10 +563,11 @@ export default async function handler(req: any, res: any) {
 			}
 
 			const needsEmail = !hasUsableEmail(client.email);
+			const challengePhone = normalizePhone(client.phone) || phone;
 			return res.status(200).json({
 				ok: true,
 				found: true,
-				challenge: issueForgotChallenge(String(client.id), phone),
+				challenge: issueForgotChallenge(String(client.id), challengePhone),
 				display_name: String(client.name || 'Cliente').trim() || 'Cliente',
 				needs_email: needsEmail,
 				email_hint: needsEmail ? null : maskEmail(String(client.email)),

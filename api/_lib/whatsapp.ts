@@ -1,3 +1,5 @@
+import { toE164Digits } from '../../lib/phone.js';
+
 // Envio de WhatsApp via Evolution API (self-hosted na VPS).
 // Mantido em _lib/ para não contar como Serverless Function no Vercel Hobby.
 //
@@ -25,21 +27,11 @@ function getConfig() {
 }
 
 /**
- * Normaliza um telefone brasileiro para o formato exigido pela Evolution:
- * 55 + DDD + número (somente dígitos). Retorna null se não der para normalizar.
+ * Normaliza para o formato da Evolution: DDI + número, só dígitos.
+ * Brasil sem DDI ganha o 55. Retorna null se não der para normalizar.
  */
 export function normalizePhoneBR(input: string): string | null {
-	let d = String(input || '').replace(/\D/g, '');
-	if (!d) return null;
-	d = d.replace(/^0+/, ''); // remove zeros à esquerda (ex.: 045...)
-
-	// Já vem com o código do país (55) + DDD + número
-	if (d.startsWith('55') && (d.length === 12 || d.length === 13)) return d;
-	// Número local: DDD (2) + número (8 fixo ou 9 celular)
-	if (d.length === 10 || d.length === 11) return '55' + d;
-	// Tamanho de número internacional sem 55 explícito — melhor esforço
-	if (d.length === 12 || d.length === 13) return d;
-	return null;
+	return toE164Digits(input);
 }
 
 /**

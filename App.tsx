@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, Link, useLocation } from 'react-router-dom';
 
 import { Service, Booking, Client, BookingCartItem } from './types';
 
@@ -605,6 +605,17 @@ const App: React.FC = () => {
         return (
 
           <div>
+
+            <Link
+              to="/login-cliente"
+              className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-gold bg-[#1a1608] px-4 py-4 shadow-gold"
+            >
+              <div className="min-w-0 text-left">
+                <p className="font-semibold text-white">Acesse sua conta</p>
+                <p className="text-sm text-zinc-300">Veja, cancele ou remarque seus horários.</p>
+              </div>
+              <span className="shrink-0 rounded-lg bg-gold px-4 py-2 text-sm font-bold">Entrar</span>
+            </Link>
 
             <div className="flex justify-center mb-6">
 

@@ -34,6 +34,7 @@ import {
 	validateTime,
 	validateUuid,
 } from './_lib/validation.js';
+import { phoneLookupKeys } from '../lib/phone.js';
 
 export type BookingSource = 'whatsapp_agent' | 'site' | 'professional';
 
@@ -125,7 +126,7 @@ async function resolveBookingClient(
 	const { data: found } = await supabase
 		.from('clients')
 		.select('id')
-		.in('phone', Array.from(new Set([client.phone, client.rawPhone].filter(Boolean))))
+		.in('phone', Array.from(new Set([...phoneLookupKeys(client.phone), client.rawPhone].filter(Boolean))))
 		.limit(1);
 	const existingId = found?.[0]?.id ? String(found[0].id) : null;
 

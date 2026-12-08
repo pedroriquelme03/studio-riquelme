@@ -609,7 +609,7 @@ const AppointmentsView: React.FC = () => {
                           const req = (requestsMap[b.booking_id] || []).find(x => x.status === 'pending')!;
                           return (
                             <div className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800 rounded px-2 py-1">
-                              Solicitação de troca: {new Date(req.requested_date).toLocaleDateString('pt-BR')} às {req.requested_time.slice(0,5)}
+                              Solicitação de troca: {String(req.requested_date || '').slice(0,10).split('-').reverse().join('/')} às {req.requested_time.slice(0,5)}
                             </div>
                           );
                         })()}
@@ -634,7 +634,7 @@ const AppointmentsView: React.FC = () => {
                               {q.status === 'pending' ? 'Pendente' : q.status === 'approved' ? 'Aprovada' : q.status === 'denied' ? 'Negada' : q.status}
                             </span>
                             {' — '}
-                            {new Date(q.requested_date).toLocaleDateString('pt-BR')} {q.requested_time.slice(0,5)}
+                            {String(q.requested_date || '').slice(0,10).split('-').reverse().join('/')} {q.requested_time.slice(0,5)}
                           </li>
                         ))}
                       </ul>

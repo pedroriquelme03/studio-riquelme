@@ -6,6 +6,15 @@ import { useAuth } from '../contexts/AuthContext';
 // Importar a imagem como módulo
 const iconPath = '/icone-dourado.png';
 
+// Datas de agendamento vêm como 'YYYY-MM-DD' (sem fuso). new Date('YYYY-MM-DD') é
+// interpretado como meia-noite UTC e, no Brasil (UTC-3), vira o dia anterior.
+const formatYmdBR = (value?: string | null): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value || ''));
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = value ? new Date(value) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString('pt-BR') : '';
+};
+
 const Header: React.FC = () => {
   const { isAuthenticated } = useAuth();
   const [clientLoggedIn, setClientLoggedIn] = React.useState(false);
@@ -119,7 +128,7 @@ const Header: React.FC = () => {
                     {n.type === 'booking' && (
                       <div className="flex items-center justify-between">
                         <div className="text-white">
-                          <span className="font-semibold">Novo agendamento</span> — {n.client_name || 'Cliente'} em {new Date(n.date).toLocaleDateString('pt-BR')} às {String(n.time || '').slice(0,5)}
+                          <span className="font-semibold">Novo agendamento</span> — {n.client_name || 'Cliente'} em {formatYmdBR(n.date)} às {String(n.time || '').slice(0,5)}
                         </div>
                         <div className="text-xs text-zinc-400">{new Date(n.at).toLocaleString('pt-BR')}</div>
                       </div>
@@ -127,7 +136,7 @@ const Header: React.FC = () => {
                     {n.type === 'cancellation' && (
                       <div className="flex items-center justify-between">
                         <div className="text-white">
-                          <span className="font-semibold text-red-300">Cancelamento</span> — {n.client_name || 'Cliente'} ( {new Date(n.date).toLocaleDateString('pt-BR')} às {String(n.time || '').slice(0,5)} )
+                          <span className="font-semibold text-red-300">Cancelamento</span> — {n.client_name || 'Cliente'} ( {formatYmdBR(n.date)} às {String(n.time || '').slice(0,5)} )
                         </div>
                         <div className="text-xs text-zinc-400">{new Date(n.at).toLocaleString('pt-BR')}</div>
                       </div>
@@ -135,7 +144,7 @@ const Header: React.FC = () => {
                     {n.type === 'reschedule_request' && (
                       <div className="flex items-center justify-between">
                         <div className="text-white">
-                          <span className="font-semibold">Solicitação de troca</span> — para {new Date(n.requested_date).toLocaleDateString('pt-BR')} às {String(n.requested_time || '').slice(0,5)} ({n.status === 'pending' ? 'Pendente' : n.status === 'approved' ? 'Aprovada' : 'Negada'})
+                          <span className="font-semibold">Solicitação de troca</span> — para {formatYmdBR(n.requested_date)} às {String(n.requested_time || '').slice(0,5)} ({n.status === 'pending' ? 'Pendente' : n.status === 'approved' ? 'Aprovada' : 'Negada'})
                         </div>
                         <div className="text-xs text-zinc-400">{new Date(n.at).toLocaleString('pt-BR')}</div>
                       </div>
